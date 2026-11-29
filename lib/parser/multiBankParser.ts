@@ -46,8 +46,10 @@ export function parseUPIEmail(
   let accountEnding = '';
   let date = '';
 
-  // 1. Detect Bank / Wallet
-  if (/kotak|@kotak/i.test(fullText)) {
+  // 1. Prefer the authenticated bank identity when supplied.
+  if (bankHint) {
+    detectedBank = bankHint;
+  } else if (/kotak|@kotak/i.test(fullText)) {
     detectedBank = 'Kotak 811';
   } else if (/hdfc/i.test(fullText)) {
     detectedBank = 'HDFC Bank';
@@ -110,7 +112,6 @@ export function parseUPIEmail(
     /(?:UPI Reference Number\s*(?:\(RRN\))?|RRN|UPI Ref(?:erence)?\s*(?:No|Number)?|UTR(?:\s*Number)?|Ref\s*no\.?|Reference\s*ID)\s*[:=]\s*(\d{12})/i,
     /(?:Txn\s*ID|Transaction\s*ID|UPI\s*Trans\s*ID|IMPS\s*Ref(?:\s*No)?)\s*[:=]?\s*(\d{12})/i,
     /(?:UPI\/|Ref:?\s*|RRN:?\s*)(\d{12})/i,
-    /\b(\d{12})\b/, // Standalone 12 digits
   ];
 
   for (const regex of utrPatterns) {
@@ -168,7 +169,9 @@ export function parseUPIEmail(
     date = dateMatch[1].trim();
   }
 
-  const isValid = amount > 0 && utr.length === 12;
+  // Require an explicit inbound credit indicator and a labeled reference.
+  const incomingCredit = /\b(?:credited|received|credit alert|credit notification)\b/i.test(fullText);
+  const isValid = incomingCredit && Number.isFinite(amount) && amount > 0 && utr.length === 12;
 
   return {
     bank: detectedBank,
