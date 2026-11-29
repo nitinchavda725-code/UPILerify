@@ -78,4 +78,5 @@ export const rateLimiters = {
   verifyUtr: new RateLimiter(5, 60_000),
   imapSync: new RateLimiter(2, 60_000),
   webhookTest: new RateLimiter(3, 60_000),
+  astrovarshOwner: new RateLimiter(5, 15 * 60_000),
 };

@@ -42,6 +42,8 @@ const SECURITY_HEADERS: Record<string, string> = {
 const PUBLIC_ROUTES: Array<{ pattern: RegExp; methods: string[] }> = [
   { pattern: /^\/api\/orders\/[^/]+\/status$/, methods: ['GET', 'HEAD'] },
   { pattern: /^\/api\/orders\/[^/]+\/claim-utr$/, methods: ['POST'] },
+  { pattern: /^\/api\/astrovarsh\/owner-session$/, methods: ['GET', 'POST', 'DELETE'] },
+  { pattern: /^\/api\/astrovarsh\/test$/, methods: ['GET', 'POST'] },
   { pattern: /^\/pay(\/|$)/, methods: ['GET', 'HEAD'] },
 
 

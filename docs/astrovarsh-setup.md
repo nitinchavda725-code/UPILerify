@@ -1,6 +1,6 @@
 # AstroVarsh integration
 
-Use Node.js 20.9+ and persistent SQLite storage. Copy `.env.example` to `.env.local` privately. Set DEFAULT_UPI_ID to your Axis-linked merchant UPI address, DEFAULT_UPI_NAME to AstroVarsh, GMAIL_ADDRESS to the bank-alert mailbox, GMAIL_APP_PASSWORD to a locally generated app password, and generate independent random 32-byte UPILERIFY_API_KEY and WEBHOOK_SECRET values. Remove the example webhook URL until a real receiver is ready. Never commit credentials.
+Use Node.js 20.9+ and persistent SQLite storage. Copy `.env.example` to `.env.local` privately. Set DEFAULT_UPI_ID to your Axis-linked merchant UPI address, DEFAULT_UPI_NAME to AstroVarsh, GMAIL_ADDRESS to the bank-alert mailbox, GMAIL_APP_PASSWORD to a locally generated app password, and generate independent random 32-byte UPILERIFY_API_KEY, WEBHOOK_SECRET, and ASTROVARSH_OWNER_TOKEN values. The owner token unlocks only the private ₹1 test page and is exchanged for a short-lived HttpOnly cookie; never put it in browser storage or commit it. Remove the example webhook URL until a real receiver is ready. Never commit credentials.
 
 ## Store integration contract
 

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { orderManager } from '@/lib/engine/orderManager';
+import { isValidAstrovarshOwnerSession } from '@/lib/security/astrovarshOwner';
 
 export const runtime = 'nodejs';
 const enabled = () => process.env.ASTROVARSH_TEST_ENABLED === 'true' && !!process.env.DEFAULT_UPI_ID && (process.env.WEBHOOK_SECRET || '').length >= 32;
 const sign = (id: string) => createHmac('sha256', process.env.WEBHOOK_SECRET!).update('astrovarsh-test:'+id).digest('hex');
 function authorized(req: NextRequest, id: string) {
+  if (!isValidAstrovarshOwnerSession(req.cookies.get('astrovarsh_owner')?.value || '')) return false;
   const token = req.cookies.get('astrovarsh_test')?.value || '';
   const expected = sign(id);
   return token.length === expected.length && timingSafeEqual(Buffer.from(token), Buffer.from(expected));
@@ -13,6 +15,7 @@ function authorized(req: NextRequest, id: string) {
 export async function POST(req: NextRequest) {
   if (!enabled()) return NextResponse.json({error:'Test checkout disabled'}, {status:503});
   if (req.headers.get('origin') !== new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').origin) return NextResponse.json({error:'Invalid origin'}, {status:403});
+  if (!isValidAstrovarshOwnerSession(req.cookies.get('astrovarsh_owner')?.value || '')) return NextResponse.json({error:'Owner authentication required'}, {status:401});
   const {order} = await orderManager.createOrder({amount:1, merchantUpiId:process.env.DEFAULT_UPI_ID, merchantName:'AstroVarsh', useMicroOffset:false});
   const res = NextResponse.json({id:order.id, checkoutUrl:'/pay/'+order.id, amount:order.expectedAmount});
   res.cookies.set('astrovarsh_test',sign(order.id),{httpOnly:true,sameSite:'lax',secure:process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') || false,path:'/api/astrovarsh/test',maxAge:3600});
