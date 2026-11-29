@@ -46,8 +46,10 @@ export function parseUPIEmail(
   let accountEnding = '';
   let date = '';
 
-  // 1. Detect Bank / Wallet
-  if (/kotak|@kotak/i.test(fullText)) {
+  // 1. Prefer the authenticated bank identity when supplied.
+  if (bankHint) {
+    detectedBank = bankHint;
+  } else if (/kotak|@kotak/i.test(fullText)) {
     detectedBank = 'Kotak 811';
   } else if (/hdfc/i.test(fullText)) {
     detectedBank = 'HDFC Bank';
@@ -83,6 +85,7 @@ export function parseUPIEmail(
 
   // 2. Extract Amount
   const amountPatterns = [
+    /\bAmount\s+Credited\s*:\s*(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)(?![\d.])/i,
     /Amount\s*:\s*(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i,
     /(?:UPI Credit Alert|credited by|credited with|received|credited)\s*:\s*(?:₹|Rs\.?|INR)?\s*([\d,]+(?:\.\d{1,2})?)/i,
     /(?:A\/c\s+[x\d*]+\s+credited\s+(?:for|by|with)?)\s*(?:₹|Rs\.?|INR)?\s*([\d,]+(?:\.\d{1,2})?)/i,
@@ -107,10 +110,10 @@ export function parseUPIEmail(
 
   // 3. Extract 12-Digit UTR / RRN
   const utrPatterns = [
+    /\bTransaction\s+Info\s*:\s*UPI\/P2A\/(\d{12})\//i,
     /(?:UPI Reference Number\s*(?:\(RRN\))?|RRN|UPI Ref(?:erence)?\s*(?:No|Number)?|UTR(?:\s*Number)?|Ref\s*no\.?|Reference\s*ID)\s*[:=]\s*(\d{12})/i,
     /(?:Txn\s*ID|Transaction\s*ID|UPI\s*Trans\s*ID|IMPS\s*Ref(?:\s*No)?)\s*[:=]?\s*(\d{12})/i,
     /(?:UPI\/|Ref:?\s*|RRN:?\s*)(\d{12})/i,
-    /\b(\d{12})\b/, // Standalone 12 digits
   ];
 
   for (const regex of utrPatterns) {
@@ -157,7 +160,7 @@ export function parseUPIEmail(
   }
 
   // 6. Extract Account Ending (e.g., A/c **1234 or XXXXXX9878)
-  const accMatch = fullText.match(/(?:A\/c|Account|a\/c no)\s*(?:\(?(?:X+|\*+)?(\d{4})\)?)/i);
+  const accMatch = fullText.match(/\bAccount\s+Number\s*:\s*[X*]+(\d{4})\b/i) || fullText.match(/(?:A\/c|Account|a\/c no)\s*(?:\(?(?:X+|\*+)?(\d{4})\)?)/i);
   if (accMatch && accMatch[1]) {
     accountEnding = accMatch[1];
   }
@@ -168,7 +171,9 @@ export function parseUPIEmail(
     date = dateMatch[1].trim();
   }
 
-  const isValid = amount > 0 && utr.length === 12;
+  // Require an explicit inbound credit indicator and a labeled reference.
+  const incomingCredit = /\b(?:credited|received|credit alert|credit notification)\b/i.test(fullText);
+  const isValid = incomingCredit && Number.isFinite(amount) && amount > 0 && utr.length === 12;
 
   return {
     bank: detectedBank,
