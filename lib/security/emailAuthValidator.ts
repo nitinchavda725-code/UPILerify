@@ -146,22 +146,7 @@ export function validateEmailSource(
   const authStatus = checkAuthenticationHeaders(headers);
   const hasValidAuth = authStatus.dkimPass || authStatus.spfPass || authStatus.dmarcPass;
 
-  // Development bypass escape hatch
-  if (process.env.ALLOW_UNAUTHENTICATED_EMAILS === 'true') {
-    if (!hasValidAuth) {
-      console.warn(
-        `[UPILerify][SECURITY WARNING] ALLOW_UNAUTHENTICATED_EMAILS enabled. Permitted unverified email from ${address}.`
-      );
-    }
-    return {
-      valid: true,
-      senderEmail: address,
-      senderDomain: domain,
-      detectedBank: domainMatch.bankName,
-      authStatus,
-    };
-  }
-
+  // Payment confirmation must never bypass authentication.
   if (!hasValidAuth) {
     return {
       valid: false,
