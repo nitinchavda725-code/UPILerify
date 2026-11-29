@@ -28,7 +28,7 @@ export class OrderMatcher {
    * Tier 0: Confirms CLAIMED orders when real bank UTR + amount arrive.
    * Tier 1: Exact transaction remark match (e.g. ORD-XXXX in note).
    * Tier 2: Micro-offset unique expectedAmount match.
-   * Tier 3: Unique baseAmount match (only if single pending order exists for that amount).
+   * Base amount alone is insufficient proof of order identity.
    */
   public static matchAlert(
     alert: ParsedUPIAlert,
@@ -40,14 +40,23 @@ export class OrderMatcher {
       return { matched: false, replayed: true };
     }
 
-    const pendingOrders = allOrders.filter((o) => o.status === 'PENDING');
-    const claimedOrders = allOrders.filter((o) => o.status === 'CLAIMED');
+    if (!alert.isValid || !/^\d{12}$/.test(alert.utr) || !Number.isFinite(alert.amount) || alert.amount <= 0 || !Number.isFinite(alert.receivedAt)) {
+      return { matched: false };
+    }
+
+    const eligible = allOrders.filter((o) =>
+      alert.receivedAt >= o.createdAt && alert.receivedAt <= o.expiresAt
+    );
+    const pendingOrders = eligible.filter((o) => o.status === 'PENDING');
+    const claimedOrders = eligible.filter((o) => o.status === 'CLAIMED');
+    const amountMatches = (o: PaymentOrder) =>
+      Math.round(o.expectedAmount * 100) === Math.round(alert.amount * 100);
 
     // Tier 0: Claimed UTR Confirmation (Confirmed only with matching UTR and amount)
     if (alert.utr) {
       const claimedOrder = claimedOrders.find((o) => o.claimedUtr === alert.utr);
       if (claimedOrder) {
-        if (Math.abs(claimedOrder.expectedAmount - alert.amount) < 0.009) {
+        if (amountMatches(claimedOrder)) {
           return { matched: true, order: claimedOrder, tier: 'TIER_0_CLAIMED_CONFIRMED' };
         }
         return {
@@ -60,28 +69,22 @@ export class OrderMatcher {
 
     // Tier 1: Exact Remark Match (e.g. ORD-XXXX in transaction note)
     if (alert.remark) {
-      const match = pendingOrders.find(
-        (o) => o.refNote.toLowerCase() === alert.remark?.toLowerCase()
+      const matches = pendingOrders.filter(
+        (o) => o.refNote.toLowerCase() === alert.remark?.toLowerCase() && amountMatches(o)
       );
-      if (match) {
-        return { matched: true, order: match, tier: 'TIER_1_REMARK' };
+      if (matches.length === 1) {
+        return { matched: true, order: matches[0], tier: 'TIER_1_REMARK' };
       }
+      return { matched: false };
     }
 
-    // Tier 2: Micro-Offset Amount Match (Unique expectedAmount within recent window)
-    const microAmountMatch = pendingOrders.find(
-      (o) => Math.abs(o.expectedAmount - alert.amount) < 0.009
+    // Tier 2: an exact expected amount must uniquely identify an active order.
+    const candidates = eligible.filter(
+      (o) => (o.status === 'PENDING' || o.status === 'CLAIMED') && amountMatches(o)
     );
-    if (microAmountMatch) {
-      return { matched: true, order: microAmountMatch, tier: 'TIER_2_MICRO_OFFSET' };
-    }
-
-    // Tier 3: Unique Base Amount Match (if only one order matches that exact base amount)
-    const baseAmountMatches = pendingOrders.filter(
-      (o) => Math.abs(o.baseAmount - alert.amount) < 0.009
-    );
-    if (baseAmountMatches.length === 1) {
-      return { matched: true, order: baseAmountMatches[0], tier: 'TIER_2_MICRO_OFFSET' };
+    if (candidates.length === 1 && candidates[0].status === 'PENDING' &&
+        Math.round(candidates[0].expectedAmount * 100) !== Math.round(candidates[0].baseAmount * 100)) {
+      return { matched: true, order: candidates[0], tier: 'TIER_2_MICRO_OFFSET' };
     }
 
     return { matched: false };
