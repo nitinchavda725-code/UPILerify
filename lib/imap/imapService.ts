@@ -90,12 +90,16 @@ class ImapService {
   }
 
   /**
-   * Scans INBOX for recent UPI bank alert emails (last 15 minutes or UNSEEN)
+   * Scans INBOX for recent UPI bank alert emails (last hour).
+   *
+   * The recovery window tolerates a short server outage or restart after a
+   * customer has opened the alert. Matching remains constrained by the
+   * authenticated sender, exact UTR, amount, and eligible order window.
    */
   public async fetchRecentAlerts(
     email: string,
     appPassword: string,
-    sinceMinutes: number = 15
+    sinceMinutes: number = 60
   ): Promise<ParsedUPIAlert[]> {
     const client = this.createClient(email, appPassword);
     const alerts: ParsedUPIAlert[] = [];
@@ -107,14 +111,10 @@ class ImapService {
       try {
         const sinceDate = new Date(Date.now() - sinceMinutes * 60 * 1000);
         
-        // Search criteria for banking alerts
+        // Keep the scan bounded. Fetching every unread message lets a noisy
+        // inbox delay a new bank alert behind unrelated historical mail.
         const messages = client.fetch(
-          {
-            or: [
-              { seen: false },
-              { since: sinceDate }
-            ]
-          },
+          { since: sinceDate },
           { envelope: true, source: true, uid: true }
         );
 
