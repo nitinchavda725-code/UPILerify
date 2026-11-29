@@ -35,6 +35,7 @@ export const TRUSTED_BANK_DOMAINS: Record<string, string> = {
   'icicibank.com': 'ICICI Bank',
   'sbi.co.in': 'SBI',
   'axisbank.com': 'Axis Bank',
+  'axis.bank.in': 'Axis Bank',
   'paytm.com': 'Paytm Payments Bank',
   'phonepe.com': 'PhonePe',
   'google.com': 'Google Pay',
@@ -142,11 +143,28 @@ export function validateEmailSource(
     };
   }
 
+  // Axis Bank lists this exact address as its transactional sender.
+  // https://application.axis.bank.in/Webforms/Axis-Support/Blogs/identify_genuine.aspx
+  if (domainMatch.rootDomain === 'axis.bank.in' && address !== 'alerts@axis.bank.in') {
+    return { valid: false, reason: 'Not the official Axis transactional sender.', senderEmail: address, senderDomain: domain };
+  }
+
   // 2. Cryptographic authentication check (DKIM / SPF)
   const authStatus = checkAuthenticationHeaders(headers);
   const hasValidAuth = authStatus.dkimPass || authStatus.spfPass || authStatus.dmarcPass;
 
   // Payment confirmation must never bypass authentication.
+  if (domainMatch.rootDomain === 'axis.bank.in') {
+    const raw = headers instanceof Map ? headers.get('authentication-results') : headers?.['authentication-results'];
+    const first = Array.isArray(raw) ? raw[0] : raw;
+    const result = typeof first === 'string' ? first.toLowerCase() : '';
+    const aligned = /^\s*mx\.google\.com\s*;/.test(result) &&
+      result.split(';').some((entry) => /\bdmarc\s*=\s*pass\b/.test(entry) && /\bheader\.from\s*=\s*axis\.bank\.in(?:\s|$)/.test(entry));
+    if (!aligned) {
+      return { valid: false, reason: 'Axis alert requires Gmail-recorded aligned DMARC authentication.', senderEmail: address, senderDomain: domain, detectedBank: domainMatch.bankName, authStatus };
+    }
+  }
+
   if (!hasValidAuth) {
     return {
       valid: false,
