@@ -22,6 +22,7 @@ interface OrderState {
   claimedAt?: number;
   matchedUtr?: string;
   matchedBank?: string;
+  gatewayProvider?: 'PHONEPE';
 }
 
 export default function CheckoutPage({ params }: { params: Promise<{ orderId: string }> }) {
@@ -154,7 +155,13 @@ export default function CheckoutPage({ params }: { params: Promise<{ orderId: st
             <p className="text-xs text-slate-500">Scan QR Code or Tap Button to Pay with Any UPI App</p>
           </div>
 
-          {order.status === 'CLAIMED' ? (
+          {order.gatewayProvider === 'PHONEPE' ? (
+            <div className="rounded-2xl border border-sky-200 bg-sky-50 p-6 text-center space-y-3">
+              <Clock className="mx-auto h-10 w-10 animate-spin text-sky-600 [animation-duration:3s]" />
+              <h2 className="text-lg font-bold text-sky-900">Checking PhonePe payment status</h2>
+              <p className="text-xs leading-relaxed text-slate-600">Your payment is confirmed only after PhonePe&apos;s authenticated server callback and status check. This page updates automatically.</p>
+            </div>
+          ) : order.status === 'CLAIMED' ? (
             /* Claimed State — UTR received, awaiting real bank confirmation */
             <div className="space-y-6">
               <div className="p-6 rounded-2xl bg-sky-50 border border-sky-200 text-center space-y-3">

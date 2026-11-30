@@ -117,6 +117,28 @@ class OrderManager {
     return this.storage.getAllOrders();
   }
 
+  /** Used only by trusted server-side payment-provider adapters. */
+  public async saveExternalOrder(order: PaymentOrder): Promise<void> {
+    await this.storage.saveOrder(order);
+  }
+
+  /** Provider status has been independently checked before this is called. */
+  public async confirmGatewayPayment(orderId: string, provider: string, transactionId?: string): Promise<PaymentOrder> {
+    const order = await this.storage.getOrder(orderId);
+    if (!order) throw new Error('Order not found.');
+    if (order.status === 'VERIFIED') return order;
+    if (order.status === 'EXPIRED') throw new Error('Order has expired.');
+    order.status = 'VERIFIED';
+    order.verifiedAt = Date.now();
+    order.matchedBank = provider;
+    order.metadata = { ...order.metadata, providerTransactionId: transactionId };
+    await this.storage.saveOrder(order);
+    await this.addLog({ type: 'VERIFIED', message: `Verified order ${order.id} through ${provider} gateway`, details: { orderId, provider, transactionId } });
+    this.emitEvent('payment_verified', { order, provider });
+    void dispatchOrderWebhook(order, 'payment.verified', this.storage, (log) => this.addLog(log));
+    return order;
+  }
+
   public async getLogs(): Promise<ActivityLog[]> {
     return this.storage.getRecentLogs(100);
   }

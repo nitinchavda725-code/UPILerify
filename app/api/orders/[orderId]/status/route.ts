@@ -32,6 +32,7 @@ export async function GET(
         matchedUtr: order.matchedUtr,
         matchedBank: order.matchedBank,
         matchTier: order.matchTier,
+        gatewayProvider: order.metadata?.paymentProvider,
         redirectUrl: order.redirectUrl,
       },
     });
