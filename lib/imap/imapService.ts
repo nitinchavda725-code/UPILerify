@@ -90,7 +90,7 @@ class ImapService {
   }
 
   /**
-   * Scans INBOX for recent UPI bank alert emails (last hour).
+   * Scans recent UPI bank alerts from INBOX and Gmail's All Mail folder.
    *
    * The recovery window tolerates a short server outage or restart after a
    * customer has opened the alert. Matching remains constrained by the
@@ -106,20 +106,21 @@ class ImapService {
 
     try {
       await client.connect();
-      const lock = await client.getMailboxLock('INBOX');
+      const listedMailboxes = await client.list();
+      const allMail = listedMailboxes.find((mailbox) => mailbox.specialUse === '\\All')?.path;
+      const mailboxes = Array.from(new Set(['INBOX', allMail].filter((path): path is string => Boolean(path))));
+      const sinceDate = new Date(Date.now() - sinceMinutes * 60 * 1000);
 
-      try {
-        const sinceDate = new Date(Date.now() - sinceMinutes * 60 * 1000);
-        
-        // Keep the scan bounded. Fetching every unread message lets a noisy
-        // inbox delay a new bank alert behind unrelated historical mail.
+      for (const mailboxPath of mailboxes) {
+        const lock = await client.getMailboxLock(mailboxPath);
+        try {
         const messages = client.fetch(
           { since: sinceDate },
           { envelope: true, source: true, uid: true }
         );
 
         for await (const message of messages) {
-          const uidKey = `${email}_${message.uid}`;
+          const uidKey = `${email}_${mailboxPath}_${message.uid}`;
           
           if (this.processedUids.has(uidKey)) {
             continue;
@@ -128,6 +129,9 @@ class ImapService {
           if (!message.source) {
             continue;
           }
+          // Every message is handled only once per running process, including
+          // rejected mail, so a noisy inbox cannot consume every 5-second tick.
+          this.processedUids.add(uidKey);
 
           const parsedMail: any = await simpleParser(message.source);
           const subject = parsedMail?.subject || '';
@@ -156,12 +160,12 @@ class ImapService {
 
             if (parsedAlert.isValid) {
               alerts.push(parsedAlert);
-              this.processedUids.add(uidKey);
             }
           }
         }
-      } finally {
-        lock.release();
+        } finally {
+          lock.release();
+        }
       }
 
       await client.logout();
