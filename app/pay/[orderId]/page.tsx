@@ -207,7 +207,8 @@ export default function CheckoutPage({ params }: { params: Promise<{ orderId: st
                 <span className="font-mono font-bold text-amber-900">{order.refNote}</span>
               </div>
 
-              {/* Fallback UTR Submission Form */}
+              <p className="text-center text-xs text-slate-500">No UTR is needed for automatic verification. Keep this page open while we check the authenticated bank alert.</p>
+              {/* Optional acceleration only; a submitted UTR is never proof of payment. */}
               <UtrClaimForm orderId={order.id} onClaimed={fetchOrder} />
             </div>
           )}

@@ -82,7 +82,7 @@ export function UtrClaimForm({ orderId, onClaimed }: UtrClaimFormProps) {
       {isOpen && (
         <form onSubmit={handleSubmit} className="px-4 pb-3.5 pt-1 space-y-2.5 border-t border-slate-200/60">
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            Find the 12-digit UPI Reference Number / RRN in your payment app (Google Pay, PhonePe, Paytm).
+            Optional: enter the 12-digit UPI Reference Number / RRN to trigger an immediate bank-alert check. We also verify automatically when the bank alert arrives.
           </p>
 
           <div className="flex gap-2">

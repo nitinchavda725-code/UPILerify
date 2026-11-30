@@ -24,7 +24,7 @@ export class PollingDaemon {
   private timer: NodeJS.Timeout | null = null;
   private isSyncing = false;
   private hasWarnedMissingCreds = false;
-  private intervalMs = 30_000;
+  private intervalMs = 5_000;
 
   /**
    * Performs a single synchronization pass across the configured Gmail inbox.
@@ -88,7 +88,9 @@ export class PollingDaemon {
     }
 
     const envInterval = Number(process.env.IMAP_POLL_INTERVAL_MS);
-    this.intervalMs = !isNaN(envInterval) && envInterval >= 5000 ? envInterval : 30_000;
+    // Five seconds is a practical fast-path without overlapping IMAP sessions.
+    // An operator can increase this interval when their mailbox provider rate-limits.
+    this.intervalMs = !isNaN(envInterval) && envInterval >= 5000 ? envInterval : 5_000;
 
     // Brief 3-second delay after server boot before the first sync pass
     const warmupTimer = setTimeout(() => {
