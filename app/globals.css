@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+@keyframes astroTwinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 0.8; transform: scale(1.2); }
+}
+@keyframes astroOrbit { to { transform: translateX(-50%) rotate(360deg); } }
+.astro-stars { background-image: radial-gradient(circle at 15% 22%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 32% 8%, #f6df9b 0 1px, transparent 1.5px), radial-gradient(circle at 68% 28%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 86% 12%, #d6c8ff 0 1px, transparent 1.5px), radial-gradient(circle at 76% 74%, #fff 0 1px, transparent 1.5px), radial-gradient(circle at 22% 84%, #ddc6ff 0 1px, transparent 1.5px); animation: astroTwinkle 5s ease-in-out infinite; }
+.astro-orbit { animation: astroOrbit 48s linear infinite; }
+.astro-orbit-slow { animation-duration: 82s; animation-direction: reverse; }
+.astro-gold { color: #f1c768; text-shadow: 0 0 30px rgba(241, 199, 104, .22); }
+.astro-planet { background: radial-gradient(circle at 35% 32%, #fff0bc 0%, #eec365 30%, #9260cf 67%, #28134e 100%); box-shadow: 0 0 100px rgba(173, 112, 240, .45); }
+.astro-input { width: 100%; border-radius: .85rem; border: 1px solid rgba(255,255,255,.15); background: rgba(6,4,18,.42); padding: .85rem 1rem; color: #fff; outline: none; transition: border-color .2s, box-shadow .2s; }
+.astro-input:focus { border-color: #e5bd69; box-shadow: 0 0 0 3px rgba(229,189,105,.12); }
+.astro-input::-webkit-calendar-picker-indicator { filter: invert(1); }
+
 @layer base {
   :root {
     /* 1. Foundation: Luxurious Off-White Canvas */

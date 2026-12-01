@@ -1,111 +1,56 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
+import { ArrowDown, ArrowRight, Check, Compass, Gem, Globe2, Heart, LockKeyhole, MoonStar, Orbit, Sparkles, Star, Sun, WandSparkles } from 'lucide-react';
 
-type TestOrder = { id: string; checkoutUrl: string; amount: number; provider?: 'PHONEPE' | 'DIRECT_UPI' };
+type Reading = { lifePath: number; expression: number; mobile: number | null };
+
+const themes: Record<number, { title: string; note: string; focus: string }> = {
+  1: { title: 'The Pioneer', note: 'Self-direction, clarity and courageous beginnings.', focus: 'Choose one brave next step and complete it.' },
+  2: { title: 'The Harmoniser', note: 'Sensitivity, partnership and patient balance.', focus: 'Make room for a meaningful conversation.' },
+  3: { title: 'The Creator', note: 'Expression, optimism and communication.', focus: 'Share the idea you keep refining in private.' },
+  4: { title: 'The Builder', note: 'Structure, discipline and steady foundations.', focus: 'Create a small routine you can repeat.' },
+  5: { title: 'The Explorer', note: 'Change, curiosity and adaptive momentum.', focus: 'Say yes to a fresh, grounded perspective.' },
+  6: { title: 'The Guardian', note: 'Care, responsibility and beautiful harmony.', focus: 'Protect your energy while supporting others.' },
+  7: { title: 'The Seeker', note: 'Reflection, insight and inner truth.', focus: 'Step back before making a noisy decision.' },
+  8: { title: 'The Achiever', note: 'Ambition, stewardship and material mastery.', focus: 'Turn one goal into a measurable plan.' },
+  9: { title: 'The Humanitarian', note: 'Compassion, endings and a wider purpose.', focus: 'Release what no longer deserves your time.' },
+  11: { title: 'The Illuminator', note: 'Intuition, inspiration and receptive leadership.', focus: 'Write down the insight that keeps returning.' },
+  22: { title: 'The Master Builder', note: 'Vision, systems and long-range impact.', focus: 'Make your boldest idea practical today.' },
+};
+
+function reduce(value: number) { while (value > 9 && value !== 11 && value !== 22) value = String(value).split('').reduce((sum, digit) => sum + Number(digit), 0); return value; }
+function nameValue(name: string) { return name.toUpperCase().replace(/[^A-Z]/g, '').split('').reduce((sum, letter) => sum + ((letter.charCodeAt(0) - 64 - 1) % 9) + 1, 0); }
+function CosmicOrb({ className = '' }: { className?: string }) { return <span aria-hidden className={`absolute rounded-full blur-3xl ${className}`} />; }
 
 export default function AstroVarsh() {
-  const [order, setOrder] = useState<TestOrder | null>(null);
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [owner, setOwner] = useState(false);
-  const [ownerToken, setOwnerToken] = useState('');
+  const [name, setName] = useState(''); const [birthDate, setBirthDate] = useState(''); const [mobile, setMobile] = useState('');
+  const [reading, setReading] = useState<Reading | null>(null); const [notice, setNotice] = useState('');
+  const mobileDigits = mobile.replace(/\D/g, '').slice(-10);
+  const mobileNumber = mobileDigits.length === 10 ? reduce(mobileDigits.split('').reduce((sum, digit) => sum + Number(digit), 0)) : null;
+  const mobileTheme = mobileNumber ? themes[mobileNumber] : null;
+  const currentTheme = useMemo(() => reading ? themes[reading.lifePath] : null, [reading]);
 
-  useEffect(() => {
-    fetch('/api/astrovarsh/owner-session')
-      .then((response) => response.json())
-      .then((data) => setOwner(data.authorized === true))
-      .catch(() => setMessage('Unable to check owner session.'));
-  }, []);
-
-  async function login(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setMessage('');
-    try {
-      const response = await fetch('/api/astrovarsh/owner-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: ownerToken }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Owner authentication failed');
-      setOwner(true);
-      setOwnerToken('');
-      setMessage('Owner session active for one hour.');
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Owner authentication failed');
-    } finally {
-      setBusy(false);
-    }
+  function createReading(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const dateDigits = birthDate.replace(/\D/g, '');
+    if (!name.trim() || dateDigits.length !== 8) { setNotice('Enter your full name and birth date to reveal your free core numbers.'); return; }
+    setReading({ lifePath: reduce(dateDigits.split('').reduce((sum, digit) => sum + Number(digit), 0)), expression: reduce(nameValue(name)), mobile: mobileNumber }); setNotice('');
+    document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  async function logout() {
-    setBusy(true);
-    try {
-      await fetch('/api/astrovarsh/owner-session', { method: 'DELETE' });
-      setOwner(false);
-      setOrder(null);
-      setMessage('Owner session ended.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function start() {
-    setBusy(true);
-    setMessage('');
-    try {
-      const response = await fetch('/api/astrovarsh/test', { method: 'POST' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Checkout unavailable');
-      setOrder(data);
-      sessionStorage.setItem('astrovarsh-test-id', data.id);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Checkout unavailable');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function download() {
-    const id = order?.id || sessionStorage.getItem('astrovarsh-test-id');
-    if (!id) {
-      setMessage('Create a test order first.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const response = await fetch(`/api/astrovarsh/test?id=${encodeURIComponent(id)}`);
-      if (!response.ok) {
-        setMessage('Payment is not verified yet, or this session has expired.');
-        return;
-      }
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'astrovarsh-test.txt';
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setMessage('Verified test file downloaded.');
-    } catch {
-      setMessage('Unable to check payment.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <main style={{ background: '#180f28', color: '#f5e9d1', minHeight: '100vh', padding: '48px 24px', fontFamily: 'system-ui' }}><div style={{ maxWidth: 900, margin: 'auto' }}>
-    <header style={{ letterSpacing: 5, color: '#dfbd79' }}>✦ ASTROVARSH</header>
-    <h1 style={{ fontSize: 'clamp(36px,7vw,72px)', lineHeight: 1.1, margin: '32px 0' }}>Discover your 2027.</h1>
-    <p>Traditional astrology-inspired personal reflection reports. Hindi and English products are planned, not currently available for purchase.</p>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 16, margin: '36px 0' }}>{[['2027 Personalised Report', '499'], ['Complete Kundali Report', '999'], ['Couple Compatibility Report', '1499']].map(([title, price]) => <section key={title} style={{ border: '1px solid #725b86', borderRadius: 16, padding: 24 }}><h2>{title}</h2><p style={{ fontSize: 32, color: '#dfbd79' }}>₹{price}</p><p>Coming soon</p></section>)}</div>
-    <section style={{ background: '#2b1d40', padding: 24, borderRadius: 16 }}>
-      <h2>Developer payment test</h2>
-      <p>₹1 real payment test for the owner only. PhonePe Standard Checkout is used automatically when configured; otherwise this uses direct UPI verification. No astrology report is sold here. Do not advertise this page.</p>
-      {!owner ? <form onSubmit={login}><label htmlFor="owner-token">Owner access token</label><p><input id="owner-token" required type="password" autoComplete="current-password" value={ownerToken} onChange={(event) => setOwnerToken(event.target.value)} style={{ padding: 12, width: 'min(100%, 420px)' }} /></p><button disabled={busy} type="submit" style={{ padding: 12, border: '1px solid #dfbd79', borderRadius: 8 }}>Unlock owner test</button></form> : <><p>Owner session active. <button disabled={busy} onClick={logout} style={{ padding: 8, border: '1px solid #dfbd79', borderRadius: 8 }}>End session</button></p><button disabled={busy || !!order} onClick={start} style={{ padding: 14, background: '#dfbd79', color: '#180f28', borderRadius: 8 }}>Create ₹1 test order</button>{order && <p><a href={order.checkoutUrl} target="_blank" rel="noreferrer" style={{ color: '#dfbd79' }}>Open {order.provider === 'PHONEPE' ? 'PhonePe' : 'UPI'} checkout (₹{order.amount})</a></p>}<p><button disabled={busy} onClick={download} style={{ padding: 12, border: '1px solid #dfbd79', borderRadius: 8 }}>Check payment and download test file</button></p></>}
-      <p role="status">{message}</p>
-    </section>
-    <footer style={{ marginTop: 32 }}>Astrology is a traditional belief system, not a scientifically reliable prediction method.</footer>
-  </div></main>;
+  return <main className="min-h-screen overflow-hidden bg-[#090717] text-[#fdf8ea] selection:bg-[#d7a94d] selection:text-[#170f2f]">
+    <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden><CosmicOrb className="-left-24 -top-32 h-96 w-96 bg-[#5230a8]/35" /><CosmicOrb className="right-[-8rem] top-1/3 h-[34rem] w-[34rem] bg-[#105a80]/25" /><div className="astro-stars absolute inset-0 opacity-70" /><div className="astro-orbit absolute left-1/2 top-36 h-[46rem] w-[46rem] -translate-x-1/2 rounded-full border border-[#e0ba69]/10" /><div className="astro-orbit astro-orbit-slow absolute left-1/2 top-36 h-[34rem] w-[34rem] -translate-x-1/2 rounded-full border border-[#a390f5]/10" /></div>
+    <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-5 py-6 sm:px-8"><a href="#top" className="flex items-center gap-2 text-sm font-bold tracking-[0.2em] text-[#f3d28c]"><Star className="h-4 w-4 fill-current" /> ASTROVARSH</a><nav className="hidden items-center gap-7 text-sm text-[#d9d0e9] md:flex"><a href="#explore" className="hover:text-[#f5d88f]">Explore</a><a href="#reports" className="hover:text-[#f5d88f]">Reports</a><a href="#start" className="hover:text-[#f5d88f]">Free tools</a></nav><a href="#start" className="rounded-full border border-[#d7a94d]/50 bg-[#d7a94d]/10 px-4 py-2 text-sm font-semibold text-[#f8d98f] transition hover:bg-[#d7a94d] hover:text-[#1c102e]">Start free</a></header>
+    <section id="top" className="relative z-10 mx-auto max-w-7xl px-5 pb-24 pt-14 sm:px-8 sm:pb-32 sm:pt-24"><div className="max-w-4xl"><p className="mb-6 flex items-center gap-2 text-xs font-semibold tracking-[0.22em] text-[#c3a8ff]"><Sparkles className="h-4 w-4" /> A PERSONAL COSMIC STUDIO</p><h1 className="max-w-4xl text-5xl font-semibold leading-[0.98] tracking-tight sm:text-7xl lg:text-8xl">Meet the patterns<br /><span className="astro-gold">written in your name.</span></h1><p className="mt-7 max-w-2xl text-lg leading-8 text-[#cfc6de] sm:text-xl">AstroVarsh blends timeless numerology rituals with beautifully practical personal reports. Begin with a free reading, then go deeper when you are ready.</p><div className="mt-9 flex flex-wrap gap-3"><a href="#start" className="inline-flex items-center gap-2 rounded-full bg-[#f1c768] px-6 py-3.5 font-bold text-[#1c102e] transition hover:-translate-y-0.5 hover:bg-[#ffe09a]">Discover your number <ArrowRight className="h-4 w-4" /></a><a href="#reports" className="inline-flex items-center gap-2 rounded-full border border-white/15 px-6 py-3.5 font-semibold text-white transition hover:bg-white/10">See report paths <ArrowDown className="h-4 w-4" /></a></div><div className="mt-14 flex flex-wrap gap-x-10 gap-y-4 text-sm text-[#c9c0d9]"><span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#e6bf6d]" /> Instant free insight</span><span className="flex items-center gap-2"><Check className="h-4 w-4 text-[#e6bf6d]" /> Hindi & English ready</span><span className="flex items-center gap-2"><LockKeyhole className="h-4 w-4 text-[#e6bf6d]" /> Your inputs stay in your browser</span></div></div><div className="astro-planet absolute right-[5%] top-28 hidden h-64 w-64 rounded-full lg:block" aria-hidden><div className="absolute -inset-6 rounded-[50%] border border-[#d5b36d]/30" /></div></section>
+    <section id="start" className="relative z-10 border-y border-white/10 bg-[#110c27]/75 py-20 backdrop-blur-sm"><div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.95fr_1.05fr]"><div><p className="text-sm font-semibold tracking-[0.16em] text-[#e5bd69]">YOUR FREE START</p><h2 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">Your numbers, made useful.</h2><p className="mt-5 max-w-xl text-base leading-7 text-[#c6bed5]">See your Life Path, Expression Number, and whether your current mobile number echoes that energy. This quick reading is reflective guidance, not a scientific prediction.</p><div className="mt-8 grid grid-cols-2 gap-4"><Mini icon={<Compass />} label="Life Path" detail="Core direction" /><Mini icon={<WandSparkles />} label="Name number" detail="Expression energy" /><Mini icon={<Gem />} label="Mobile harmony" detail="Number alignment" /><Mini icon={<MoonStar />} label="Daily ritual" detail="A practical focus" /></div></div><form onSubmit={createReading} className="rounded-[2rem] border border-[#e4c87d]/25 bg-[#1b1338]/90 p-6 shadow-2xl shadow-black/30 sm:p-9"><div className="mb-7 flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#e5bd69] text-[#1a1230]"><Gem className="h-5 w-5" /></span><div><h3 className="font-semibold">Create your free reading</h3><p className="text-sm text-[#bfb5d0]">No signup. No payment required.</p></div></div><label className="block text-sm font-medium text-[#eee5f8]">Full name<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Your full name" autoComplete="name" className="astro-input mt-2" /></label><label className="mt-5 block text-sm font-medium text-[#eee5f8]">Date of birth<input value={birthDate} onChange={(event) => setBirthDate(event.target.value)} type="date" className="astro-input mt-2" /></label><label className="mt-5 block text-sm font-medium text-[#eee5f8]">Mobile number <span className="font-normal text-[#9f95b5]">(optional)</span><input value={mobile} onChange={(event) => setMobile(event.target.value.replace(/[^0-9+ -]/g, ''))} inputMode="tel" placeholder="10-digit mobile number" className="astro-input mt-2" /></label>{notice && <p role="alert" className="mt-4 text-sm text-[#f6cf83]">{notice}</p>}<button type="submit" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#f1c768] px-5 py-4 font-bold text-[#1c102e] transition hover:bg-[#ffe09a]">Reveal my free insight <Sparkles className="h-4 w-4" /></button><p className="mt-4 text-center text-xs leading-5 text-[#9f95b5]">We do not save this information in this free tool.</p></form></div>
+      {reading && currentTheme && <div id="results" className="mx-auto mt-10 max-w-7xl px-5 sm:px-8"><div className="grid gap-5 rounded-[2rem] border border-[#e7c979]/30 bg-gradient-to-br from-[#2b1c50] to-[#15112e] p-7 sm:grid-cols-[auto_1fr_auto] sm:items-center sm:p-9"><div className="flex h-24 w-24 items-center justify-center rounded-full border border-[#f1c768]/50 bg-[#f1c768]/10 text-4xl font-semibold text-[#f9d98d]">{reading.lifePath}</div><div><p className="text-sm font-semibold tracking-[0.14em] text-[#d4b5ff]">YOUR LIFE PATH · {currentTheme.title.toUpperCase()}</p><h3 className="mt-2 text-2xl font-semibold">{currentTheme.note}</h3><p className="mt-2 text-[#c9c0d9]">Today&apos;s focus: {currentTheme.focus}</p><p className="mt-3 text-sm text-[#f0d595]">Expression number: {reading.expression}. {reading.mobile ? (reading.mobile === reading.lifePath || reading.mobile === reading.expression ? 'Your mobile number naturally echoes one of your core numbers.' : `Mobile number ${reading.mobile} adds ${mobileTheme?.title.toLowerCase()} energy.`) : 'Add a 10-digit mobile number to explore its alignment.'}</p></div><a href="#reports" className="inline-flex items-center gap-2 font-semibold text-[#f4d68b] hover:text-white">Explore the full report <ArrowRight className="h-4 w-4" /></a></div></div>}</section>
+    <section id="explore" className="relative z-10 mx-auto max-w-7xl px-5 py-24 sm:px-8"><p className="text-sm font-semibold tracking-[0.16em] text-[#e5bd69]">THE ASTROVARSH UNIVERSE</p><div className="mt-5 flex flex-col justify-between gap-6 md:flex-row md:items-end"><h2 className="max-w-2xl text-4xl font-semibold tracking-tight sm:text-5xl">More than a horoscope.<br />A personal alignment practice.</h2><p className="max-w-sm leading-7 text-[#c6bed5]">Each path starts with a free spark, then opens into a tailored report you can revisit throughout the year.</p></div><div className="mt-11 grid gap-4 md:grid-cols-3"><Feature icon={<Globe2 />} title="Birth-map reflection" text="A guided look at the seasons, planets and houses traditionally connected to your birth details." /><Feature icon={<Heart />} title="Relationship resonance" text="Compare two charts and receive prompts for clearer, kinder communication." /><Feature icon={<Sun />} title="Annual cosmic planner" text="Turn your personal themes into monthly intentions, rituals and reflection windows." /></div></section>
+    <section id="reports" className="relative z-10 border-y border-white/10 bg-[#100a22] px-5 py-24 sm:px-8"><div className="mx-auto max-w-7xl"><div className="flex flex-col justify-between gap-5 md:flex-row md:items-end"><div><p className="text-sm font-semibold tracking-[0.16em] text-[#e5bd69]">DEEP-DIVE REPORTS</p><h2 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">Choose your next chapter.</h2></div><p className="max-w-md text-[#c6bed5]">Reports are being connected to secure checkout and personalised fulfilment. The free tools above are live today.</p></div><div className="mt-10 grid gap-5 lg:grid-cols-3"><Report featured title="Name Correction" price="₹499" icon={<WandSparkles />} description="Explore alternative spelling patterns through a numerology lens, with a clear decision guide." includes={['Name number analysis', '3 suggested patterns', 'Practical usage checklist']} /><Report title="Mobile Number Alignment" price="₹299" icon={<Gem />} description="Understand the numerological energy of your current number and what to consider before a change." includes={['Current number reading', 'Alignment overview', 'Selection checklist']} /><Report title="Complete Cosmic Blueprint" price="₹999" icon={<Orbit />} description="A broader birth-date and name reflection, designed as a beautiful personal annual guide." includes={['Core-number profile', '12-month reflection map', 'Personal ritual prompts']} /></div></div></section>
+    <section className="relative z-10 mx-auto max-w-7xl px-5 py-24 text-center sm:px-8"><div className="mx-auto max-w-2xl"><p className="text-sm font-semibold tracking-[0.16em] text-[#e5bd69]">BEGIN WHERE YOU ARE</p><h2 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">A calmer way to meet your future.</h2><p className="mt-5 leading-7 text-[#c6bed5]">Start with your free core-number reading. Keep what feels useful. Let the rest pass by.</p><a href="#start" className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#f1c768] px-6 py-3.5 font-bold text-[#1c102e] hover:bg-[#ffe09a]">Start my free reading <ArrowRight className="h-4 w-4" /></a></div></section>
+    <footer className="relative z-10 border-t border-white/10 px-5 py-8 text-center text-xs leading-5 text-[#9389a8]">© {new Date().getFullYear()} AstroVarsh · Astrology and numerology are traditional belief systems for reflection and entertainment, not scientifically established prediction or professional advice.</footer>
+  </main>;
 }
+
+function Mini({ icon, label, detail }: { icon: React.ReactNode; label: string; detail: string }) { return <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><div className="mb-3 text-[#e9c674]">{icon}</div><p className="font-semibold">{label}</p><p className="mt-1 text-sm text-[#a99fba]">{detail}</p></div>; }
+function Feature({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <article className="rounded-[1.6rem] border border-white/10 bg-white/[0.035] p-7 transition hover:-translate-y-1 hover:border-[#e5bd69]/40"><div className="mb-8 inline-flex rounded-2xl bg-[#e5bd69]/10 p-3 text-[#e9c674]">{icon}</div><h3 className="text-xl font-semibold">{title}</h3><p className="mt-3 leading-7 text-[#bdb4cc]">{text}</p></article>; }
+function Report({ title, price, icon, description, includes, featured = false }: { title: string; price: string; icon: React.ReactNode; description: string; includes: string[]; featured?: boolean }) { return <article className={`relative rounded-[1.75rem] border p-7 ${featured ? 'border-[#e7c979]/60 bg-[#2a1b4c] shadow-xl shadow-[#6f4faa]/15' : 'border-white/10 bg-white/[0.035]'}`}>{featured && <span className="absolute -top-3 left-7 rounded-full bg-[#f1c768] px-3 py-1 text-xs font-bold text-[#1c102e]">MOST EXPLORED</span>}<div className="flex items-start justify-between"><span className="rounded-2xl bg-white/10 p-3 text-[#e9c674]">{icon}</span><span className="text-2xl font-semibold text-[#f7d98d]">{price}</span></div><h3 className="mt-7 text-2xl font-semibold">{title}</h3><p className="mt-3 min-h-20 leading-7 text-[#c3b9d1]">{description}</p><ul className="my-7 space-y-3 text-sm text-[#e1d9ed]">{includes.map((item) => <li className="flex gap-2" key={item}><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#e9c674]" />{item}</li>)}</ul><button type="button" disabled className="w-full cursor-not-allowed rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-[#aaa1ba]">Secure checkout coming soon</button></article>; }
